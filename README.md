@@ -1,9 +1,9 @@
-# SterileGate CSSD — Tamper-Evident Surgical Tray Traceability & Dispatch Interlock
+# SterileGate CSSD — Tamper-Evident Surgical Tray Traceability
 
-An event-sourced surgical instrument reprocessing and dispatch gatekeeper built for Central Sterile Services Departments (CSSD).
+An event-sourced surgical instrument reprocessing and dispatch interlock system built for Central Sterile Services Departments (CSSD).
 
 ## Live Demo
-Open the live web app here: `https://<your-username>.github.io/sterilegate-cssd/`
+Open the live web app here: `https://sheril.github.io/SterileGate/`
 
 ## Core Architecture
 - **Database & State Machine (`schema.sql`):** PostgreSQL (Supabase) with `BEFORE INSERT` procedural triggers enforcing linear workflow transitions (`DECON` -> `INSPECT` -> `ASSEMBLE` -> `STERILIZE` -> `STORE` -> `DISPATCH`), Role-Based Access Control (RBAC), and generated release-lockout columns.
