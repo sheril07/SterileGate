@@ -3,7 +3,7 @@
 An event-sourced surgical instrument reprocessing and dispatch interlock system built for Central Sterile Services Departments (CSSD).
 
 ## Live Demo
-Open the live web app here: `https://sheril.github.io/SterileGate/`
+Open the live web app here: `https://sheril07.github.io/SterileGate/`
 
 ## Core Architecture
 - **Database & State Machine (`schema.sql`):** PostgreSQL (Supabase) with `BEFORE INSERT` procedural triggers enforcing linear workflow transitions (`DECON` -> `INSPECT` -> `ASSEMBLE` -> `STERILIZE` -> `STORE` -> `DISPATCH`), Role-Based Access Control (RBAC), and generated release-lockout columns.
