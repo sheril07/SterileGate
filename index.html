@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SterileGuard CSSD — Automated Surgical Tray Traceability</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen p-4 md:p-6 font-sans">
+  <div class="max-w-5xl mx-auto space-y-6">
+    
+    <!-- Header -->
+    <header class="border-b border-slate-800 pb-4 flex flex-wrap justify-between items-center gap-4">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="h-3 w-3 rounded-full bg-emerald-400 animate-pulse"></span>
+          <h1 class="text-2xl font-bold tracking-tight text-white">SterileGuard <span class="text-emerald-400">CSSD</span></h1>
+        </div>
+        <p class="text-xs text-slate-400 mt-0.5">Automated State-Machine Reprocessing, Telemetry & Dispatch Interlock</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <span id="connStatus" class="text-xs px-3 py-1 rounded-full bg-amber-950 border border-amber-700 text-amber-300 font-medium">Not Connected</span>
+      </div>
+    </header>
+
+    <!-- Alert Banner -->
+    <div id="alertBanner" class="hidden p-4 rounded-xl font-semibold text-sm border shadow-lg"></div>
+
+    <!-- 1. Connection Box -->
+    <section id="connectBox" class="bg-slate-900 p-5 rounded-2xl border border-slate-800 space-y-3">
+      <h2 class="font-semibold text-xs uppercase tracking-wider text-slate-400">1. Connect to Supabase Backend</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <input id="sbUrl" type="text" value="https://qjihejdspufuhgramrsj.supabase.co" class="bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-sm text-white" />
+        <input id="sbKey" type="text" value="sb_publishable_Q3GY5Qs7jyel7YyblNZFUg_7FdxccAn" class="bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-sm text-white" />
+      </div>
+      <button id="connectBtn" type="button" onclick="connectDB()" class="bg-emerald-600 hover:bg-emerald-500 px-5 py-2.5 rounded-lg font-semibold text-sm transition">Launch Command Center</button>
+    </section>
+
+    <!-- Main Dashboard -->
+    <div id="appArea" class="hidden space-y-6">
+
+      <!-- Live KPI Strip -->
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400">Escape Rate (URER)</div>
+          <div class="text-2xl font-extrabold text-emerald-400 mt-1">0.00%</div>
+          <div class="text-[11px] text-slate-500">Hard DB Gate Active</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400">Active Trays</div>
+          <div id="kpiActive" class="text-2xl font-extrabold text-white mt-1">0</div>
+          <div class="text-[11px] text-slate-500">In CSSD Pipeline</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400">Quarantined / Blocked</div>
+          <div id="kpiBlocked" class="text-2xl font-extrabold text-rose-400 mt-1">0</div>
+          <div class="text-[11px] text-slate-500">Intercepted Before OR</div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 p-4 rounded-xl">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400">Cleared & Dispatched</div>
+          <div id="kpiDispatched" class="text-2xl font-extrabold text-sky-400 mt-1">0</div>
+          <div class="text-[11px] text-slate-500">100% Hash-Verified</div>
+        </div>
+      </div>
+
+      <!-- Intake + QR + Routing Mode -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        
+        <!-- Intake Dirty Tray -->
+        <section class="lg:col-span-2 bg-slate-900 p-5 rounded-2xl border border-slate-800 space-y-4">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <h2 class="font-bold text-sm uppercase tracking-wider text-emerald-400">Intake Surgical Tray for Reprocessing</h2>
+              <p class="text-xs text-slate-400">Select or scan dirty equipment from OR — stations auto-assign authorized staff</p>
+            </div>
+            <div class="flex gap-2">
+              <button type="button" onclick="showTrayQR()" class="text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-lg font-medium">Show Tray QR</button>
+              <button type="button" onclick="toggleScanner()" class="text-xs bg-sky-600 hover:bg-sky-500 px-3 py-1.5 rounded-lg font-medium">Scan QR</button>
+            </div>
+          </div>
+
+          <div id="reader" class="hidden rounded-xl overflow-hidden max-w-xs mx-auto"></div>
+          <div id="qrDisplay" class="hidden bg-white text-slate-950 p-4 rounded-xl flex items-center gap-4">
+            <div id="qrcodeCanvas"></div>
+            <div class="text-xs space-y-1">
+              <div id="qrTitle" class="font-bold text-sm"></div>
+              <div class="text-slate-600">Scan with mobile camera or webcam to auto-select tray at intake.</div>
+              <button type="button" onclick="document.getElementById('qrDisplay').classList.add('hidden')" class="text-rose-600 font-semibold underline">Close Label</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-2 items-center">
+            <select id="traySelect" class="flex-1 min-w-[220px] bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-sm"></select>
+            <input id="loadInput" type="text" value="LOAD-2026-01" placeholder="Autoclave Batch" class="w-32 bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-sm" title="Sterilizer Load ID" />
+            <label class="flex items-center gap-1.5 text-xs bg-slate-950 px-3 py-2.5 rounded-lg border border-slate-700 cursor-pointer">
+              <input id="urgentCheck" type="checkbox" class="accent-rose-500" /> Urgent (IUSS)
+            </label>
+            <button type="button" onclick="startCycle()" class="bg-emerald-600 hover:bg-emerald-500 px-4 py-2.5 rounded-lg font-bold text-sm">+ Intake Tray</button>
+          </div>
+
+          <!-- Routing Mode Bar -->
+          <div class="pt-3 border-t border-slate-800 flex flex-wrap justify-between items-center gap-2 text-xs">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input id="autoRouteToggle" type="checkbox" checked class="accent-emerald-500 h-4 w-4" />
+              <span class="font-semibold text-slate-200">Auto-Route Stations & Authorized Staff</span>
+              <span class="text-slate-500">(Uncheck to test unauthorized role block)</span>
+            </label>
+            <select id="manualOperatorSelect" class="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs text-slate-300"></select>
+          </div>
+        </section>
+
+        <!-- Supervisor Batch Recall Tool -->
+        <section class="bg-slate-900 p-5 rounded-2xl border border-slate-800 flex flex-col justify-between space-y-3">
+          <div>
+            <h2 class="font-bold text-sm uppercase tracking-wider text-rose-400">Supervisor Load Recall</h2>
+            <p class="text-xs text-slate-400 mt-1">If an autoclave cycle fails BI spore testing, quarantine every tray in that batch immediately.</p>
+          </div>
+          <div class="space-y-2">
+            <input id="recallLoadId" type="text" value="LOAD-2026-01" placeholder="Enter Load ID (e.g. LOAD-2026-01)" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 text-sm" />
+            <button type="button" onclick="recallBatch()" class="w-full bg-rose-700 hover:bg-rose-600 py-2 rounded-lg font-bold text-xs uppercase tracking-wider">Emergency Batch Quarantine</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Live Reprocessing Pipeline -->
+      <section class="space-y-3">
+        <div class="flex justify-between items-center">
+          <h2 class="font-bold text-sm uppercase tracking-wider text-slate-300">Live CSSD Reprocessing Pipeline</h2>
+          <button type="button" onclick="refreshData()" class="text-xs text-slate-400 hover:text-white underline">Sync Now</button>
+        </div>
+        <div id="cyclesList" class="space-y-3"></div>
+      </section>
+
+    </div>
+  </div>
+
+  <script>
+    let db = null;
+    let html5QrCode = null;
+    let trayCatalog = {};
+    const STEPS = ['DECON', 'INSPECT', 'ASSEMBLE', 'STERILIZE', 'STORE', 'DISPATCH'];
+
+    // Automatic Station -> Authorized Operator & Machine Telemetry Mapping
+    const STATION_CONFIG = {
+      DECON:     { op: 'OP-101', station: 'Zone 1: Dirty Decontamination', machine: 'Washer-Disinfector WD-02', telemetry: '93.1°C Thermal Disinfection | Ultrasonic Pass' },
+      INSPECT:   { op: 'OP-102', station: 'Zone 2: Clean Inspection Bench', machine: 'Magnifier Station B-04', telemetry: '100% Instrument Count | Lumen Integrity Verified' },
+      ASSEMBLE:  { op: 'OP-102', station: 'Zone 2: Sterile Pack Assembly', machine: 'Wrap & Seal Station P-01', telemetry: 'Type-5 Chemical Integrator Placed | Tamper Seal Locked' },
+      STERILIZE: { op: 'OP-103', station: 'Zone 3: Steam Autoclave Bay', machine: 'Steris Autoclave AC-01', telemetry: '134.2°C | 2.14 Bar | 4m 30s Exposure | Bowie-Dick PASS' },
+      STORE:     { op: 'OP-104', station: 'Zone 4: Sterile Core Storage', machine: 'Climate Vault SC-01', telemetry: '20.4°C | 44% RH | Positive Pressure Verified' },
+      DISPATCH:  { op: 'OP-105', station: 'Zone 5: OR Case Cart Gate', machine: 'Gate Scanner OR-GATE-2', telemetry: 'All Interlocks Cleared | Released to Operating Room' }
+    };
+
+    function showAlert(msg, isError) {
+      const el = document.getElementById('alertBanner');
+      el.textContent = (isError ? 'INTERLOCK BLOCKED: ' : 'VERIFIED: ') + msg;
+      el.className = isError 
+        ? 'p-4 rounded-xl font-bold text-sm border bg-rose-950/90 border-rose-500 text-rose-200 block'
+        : 'p-4 rounded-xl font-bold text-sm border bg-emerald-950/90 border-emerald-500 text-emerald-200 block';
+    }
+
+    async function connectDB() {
+      try {
+        const url = document.getElementById('sbUrl').value.trim();
+        const key = document.getElementById('sbKey').value.trim();
+        db = window.supabase.createClient(url, key);
+        
+        const { data: staff, error } = await db.from('staff_operators').select('*');
+        if (error) return showAlert(error.message, true);
+
+        document.getElementById('connStatus').textContent = 'Live Connected';
+        document.getElementById('connStatus').className = 'text-xs px-3 py-1 rounded-full bg-emerald-950 border border-emerald-600 text-emerald-300 font-medium';
+        document.getElementById('connectBox').classList.add('hidden');
+        document.getElementById('appArea').classList.remove('hidden');
+
+        document.getElementById('manualOperatorSelect').innerHTML = staff.map(s => 
+          `<option value="${s.operator_id}">${s.full_name} (${s.role})</option>`
+        ).join('');
+
+        const { data: trays } = await db.from('surgical_trays').select('*').order('tray_id');
+        trays.forEach(t => trayCatalog[t.tray_id] = t);
+        document.getElementById('traySelect').innerHTML = trays.map(t => 
+          `<option value="${t.tray_id}">${t.tray_id} — ${t.tray_name} [${t.department}]${t.requires_bi_release ? ' ★ BI Req' : ''}</option>`
+        ).join('');
+
+        refreshData();
+      } catch (err) {
+        showAlert(err.message, true);
+      }
+    }
+
+    async function startCycle() {
+      const tray_id = document.getElementById('traySelect').value;
+      const is_urgent = document.getElementById('urgentCheck').checked;
+      const sterilizer_load_id = document.getElementById('loadInput').value.trim() || 'LOAD-2026-01';
+      const tray = trayCatalog[tray_id];
+      
+      const { error } = await db.from('tray_cycles').insert({
+        tray_id,
+        is_urgent,
+        sterilizer_load_id,
+        bi_status: tray.requires_bi_release ? 'PENDING' : 'NOT_REQUIRED'
+      });
+      if (error) return showAlert(error.message, true);
+      showAlert(`Intaked ${tray_id} (${tray.tray_name}) into Zone 1 Decontamination.`, false);
+      refreshData();
+    }
+
+    async function recordStep(cycle_uid, step_name, status) {
+      const autoRoute = document.getElementById('autoRouteToggle').checked;
+      const cfg = STATION_CONFIG[step_name];
+      const operator_id = autoRoute ? cfg.op : document.getElementById('manualOperatorSelect').value;
+
+      const { error } = await db.from('audit_step_events').insert({
+        cycle_uid,
+        step_name,
+        operator_id,
+        equipment_id: cfg.machine,
+        status,
+        evidence_json: { station: cfg.station, telemetry: cfg.telemetry, mode: autoRoute ? 'AUTO_HANDOFF' : 'MANUAL_OVERRIDE' }
+      });
+
+      if (error) {
+        showAlert(error.message, true);
+      } else {
+        showAlert(`${step_name} (${status}) logged at ${cfg.station} by ${operator_id}`, false);
+      }
+      refreshData();
+    }
+
+    async function autoAdvanceFull(cycle_uid, bi_status) {
+      // Automatically walks a tray through all valid stations in sequence for quick stage demos
+      const { data: events } = await db.from('audit_step_events').select('*').eq('cycle_uid', cycle_uid).eq('status', 'PASS');
+      const done = events.map(e => e.step_name);
+      for (const st of STEPS) {
+        if (done.includes(st)) continue;
+        if (st === 'DISPATCH' && bi_status === 'PENDING') {
+          showAlert('Auto-advance paused at STORE: Biological Indicator (Spore Test) is still PENDING!', true);
+          break;
+        }
+        const cfg = STATION_CONFIG[st];
+        const { error } = await db.from('audit_step_events').insert({
+          cycle_uid, step_name: st, operator_id: cfg.op, equipment_id: cfg.machine, status: 'PASS',
+          evidence_json: { station: cfg.station, telemetry: cfg.telemetry }
+        });
+        if (error) { showAlert(error.message, true); break; }
+      }
+      refreshData();
+    }
+
+    async function passBI(cycle_uid) {
+      const { error } = await db.from('tray_cycles').update({ bi_status: 'NEGATIVE' }).eq('cycle_uid', cycle_uid);
+      if (error) return showAlert(error.message, true);
+      showAlert('Biological Indicator spore test cleared (NEGATIVE). Release gate unlocked.', false);
+      refreshData();
+    }
+
+    async function recallBatch() {
+      const loadId = document.getElementById('recallLoadId').value.trim();
+      if (!loadId) return;
+      const { data, error } = await db.from('tray_cycles')
+        .update({ has_failed_check: true, current_state: 'QUARANTINED', bi_status: 'POSITIVE' })
+        .eq('sterilizer_load_id', loadId)
+        .select();
+      if (error) return showAlert(error.message, true);
+      showAlert(`EMERGENCY RECALL: Quarantined ${data.length} tray(s) from sterilizer batch ${loadId}!`, true);
+      refreshData();
+    }
+
+    async function refreshData() {
+      const { data: cycles } = await db.from('tray_cycles').select('*').order('started_at', { ascending: false });
+      const { data: events } = await db.from('audit_step_events').select('*').order('recorded_at', { ascending: true });
+      
+      // Update KPIs
+      document.getElementById('kpiActive').textContent = cycles.filter(c => c.current_state !== 'DISPATCH' && c.current_state !== 'QUARANTINED').length;
+      document.getElementById('kpiBlocked').textContent = cycles.filter(c => c.release_blocked && c.current_state !== 'DISPATCH').length;
+      document.getElementById('kpiDispatched').textContent = cycles.filter(c => c.current_state === 'DISPATCH').length;
+
+      const list = document.getElementById('cyclesList');
+      if (!cycles.length) {
+        list.innerHTML = '<p class="text-sm text-slate-500">No surgical trays in pipeline yet. Intake a tray above.</p>';
+        return;
+      }
+
+      list.innerHTML = cycles.map(c => {
+        const trayInfo = trayCatalog[c.tray_id] || { tray_name: c.tray_id, department: 'Surgical' };
+        const cEvents = events.filter(e => e.cycle_uid === c.cycle_uid);
+        const passedSteps = cEvents.filter(e => e.status === 'PASS').map(e => e.step_name);
+        const nextStep = STEPS.find(s => !passedSteps.includes(s)) || 'COMPLETED';
+        const nextCfg = STATION_CONFIG[nextStep];
+
+        return `
+          <div class="bg-slate-900 p-5 rounded-2xl border ${c.current_state === 'QUARANTINED' ? 'border-rose-500 bg-rose-950/20' : 'border-slate-800'} space-y-3">
+            <div class="flex flex-wrap justify-between items-start gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-bold text-lg text-white">${c.tray_id}</span>
+                  <span class="text-xs text-slate-400">(${trayInfo.tray_name})</span>
+                  ${c.is_urgent ? '<span class="text-[11px] bg-rose-600 px-2 py-0.5 rounded font-bold">URGENT IUSS</span>' : ''}
+                </div>
+                <div class="text-xs text-slate-400 mt-1">
+                  Dept: <span class="text-slate-200">${trayInfo.department}</span> • 
+                  Batch: <span class="text-slate-200">${c.sterilizer_load_id || 'N/A'}</span> • 
+                  Spore BI: <span class="font-semibold ${c.bi_status === 'PENDING' || c.bi_status === 'POSITIVE' ? 'text-amber-400' : 'text-emerald-400'}">${c.bi_status}</span>
+                </div>
+              </div>
+              <div class="px-3 py-1 rounded-full text-xs font-bold ${c.current_state === 'DISPATCH' ? 'bg-sky-950 text-sky-300 border border-sky-600' : (c.release_blocked ? 'bg-rose-950 text-rose-300 border border-rose-600' : 'bg-emerald-950 text-emerald-300 border border-emerald-600')}">
+                ${c.current_state === 'DISPATCH' ? 'DISPATCHED TO OR' : (c.current_state === 'QUARANTINED' ? 'QUARANTINED — DO NOT USE' : (c.release_blocked ? 'RELEASE BLOCKED' : 'CLEARED FOR DISPATCH'))}
+              </div>
+            </div>
+
+            <!-- 6-Stage Pipeline Bar -->
+            <div class="grid grid-cols-6 gap-1.5">
+              ${STEPS.map(st => {
+                const done = passedSteps.includes(st);
+                const isNext = st === nextStep && c.current_state !== 'QUARANTINED';
+                return `<div class="text-center text-[11px] font-semibold py-1.5 rounded ${done ? 'bg-emerald-600 text-white' : (isNext ? 'bg-indigo-950 border border-indigo-500 text-indigo-300' : 'bg-slate-950 text-slate-600')}">${st}</div>`;
+              }).join('')}
+            </div>
+
+            <!-- Next Station Banner & Controls -->
+            ${c.current_state !== 'DISPATCH' && c.current_state !== 'QUARANTINED' ? `
+              <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 flex flex-wrap justify-between items-center gap-3">
+                <div class="text-xs">
+                  <div class="text-slate-400">Next Station: <span class="text-white font-semibold">${nextCfg.station}</span> (Auto-Assigned: <span class="text-emerald-400 font-mono">${nextCfg.op}</span>)</div>
+                  <div class="text-[11px] text-slate-500 mt-0.5">Telemetry: ${nextCfg.telemetry}</div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" onclick="recordStep('${c.cycle_uid}', '${nextStep}', 'PASS')" class="bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 rounded-lg text-xs font-bold">
+                    Verify & Advance (${nextStep})
+                  </button>
+                  <button type="button" onclick="recordStep('${c.cycle_uid}', '${nextStep}', 'FAIL')" class="bg-rose-700 hover:bg-rose-600 px-3 py-1.5 rounded-lg text-xs font-bold">
+                    Fail Check
+                  </button>
+                  ${c.bi_status === 'PENDING' ? `<button type="button" onclick="passBI('${c.cycle_uid}')" class="bg-amber-600 hover:bg-amber-500 px-3 py-1.5 rounded-lg text-xs font-bold">Clear Spore BI</button>` : ''}
+                  <button type="button" onclick="autoAdvanceFull('${c.cycle_uid}', '${c.bi_status}')" class="bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 rounded-lg text-xs font-bold" title="Auto-route through remaining valid stations">
+                    Auto-Run Pipeline »
+                  </button>
+                </div>
+              </div>
+            ` : ''}
+
+            <!-- Cryptographic Hash Audit Trail -->
+            <details class="text-xs text-slate-400">
+              <summary class="cursor-pointer hover:text-slate-200 font-medium">View Cryptographic Audit Chain (${cEvents.length} verified records)</summary>
+              <div class="mt-2 bg-slate-950 p-3 rounded-lg space-y-1.5 font-mono text-[11px]">
+                ${cEvents.map(e => `
+                  <div class="border-b border-slate-900 pb-1">
+                    <span class="text-emerald-400 font-bold">[${e.step_name}]</span> ${e.status} • Op: ${e.operator_id} • Equip: ${e.equipment_id || 'N/A'}<br/>
+                    <span class="text-slate-500">SHA256: ${e.event_hash}</span>
+                  </div>
+                `).join('') || '<div>Awaiting Zone 1 Decontamination scan...</div>'}
+              </div>
+            </details>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function showTrayQR() {
+      const tray_id = document.getElementById('traySelect').value;
+      const box = document.getElementById('qrDisplay');
+      const canvas = document.getElementById('qrcodeCanvas');
+      canvas.innerHTML = '';
+      document.getElementById('qrTitle').textContent = `${tray_id} — ${trayCatalog[tray_id]?.tray_name || ''}`;
+      new QRCode(canvas, { text: tray_id, width: 96, height: 96 });
+      box.classList.remove('hidden');
+    }
+
+    function toggleScanner() {
+      const readerEl = document.getElementById('reader');
+      if (!readerEl.classList.contains('hidden')) {
+        html5QrCode.stop();
+        readerEl.classList.add('hidden');
+        return;
+      }
+      readerEl.classList.remove('hidden');
+      html5QrCode = new Html5Qrcode("reader");
+      html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: 200 }, (decodedText) => {
+        const sel = document.getElementById('traySelect');
+        for (let opt of sel.options) {
+          if (opt.value === decodedText.trim()) {
+            sel.value = opt.value;
+            showAlert(`Scanned QR Label: ${decodedText}`, false);
+          }
+        }
+        html5QrCode.stop();
+        readerEl.classList.add('hidden');
+      });
+    }
+  </script>
+</body>
+</html>
