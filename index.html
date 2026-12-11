@@ -30,7 +30,7 @@
     <div id="alertBanner" class="hidden p-4 rounded-xl font-semibold text-sm border shadow-lg"></div>
 
     <!-- 1. Connection Box -->
-    <section id="connectBox" class="bg-slate-900 p-5 rounded-2xl border border-slate-800 space-y-3">
+    <section id="connectBox" class="hidden bg-slate-900 p-5 rounded-2xl border border-slate-800 space-y-3">
       <h2 class="font-semibold text-xs uppercase tracking-wider text-slate-400">1. Connect to Supabase Backend</h2>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
         <input id="sbUrl" type="text" value="https://qjihejdspufuhgramrsj.supabase.co" class="bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-sm text-white" />
@@ -390,6 +390,10 @@
         readerEl.classList.add('hidden');
       });
     }
+    // Auto-connect immediately on page load
+    window.addEventListener('DOMContentLoaded', () => {
+      connectDB();
+    });
   </script>
 </body>
 </html>
